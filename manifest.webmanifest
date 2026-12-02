@@ -1,0 +1,12 @@
+{
+  "name": "My Magic Camera — A little cloak of color",
+  "short_name": "My Magic Camera",
+  "description": "A personal camera studio with color themes and an on-device invisibility effect.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f3fc",
+  "theme_color": "#7650aa",
+  "orientation": "any",
+  "icons": [{"src":"./icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}

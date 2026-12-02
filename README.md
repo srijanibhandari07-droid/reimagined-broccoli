@@ -1,332 +1,161 @@
 # My Magic Camera
 
-### What if a camera could make the real world disappear?
+My Magic Camera is a personalized edition of an in-browser invisibility cloak experiment powered by real-time computer vision. It records an empty reference view of your scene, detects a selected cloth color in your live camera feed, and replaces that colored region with the saved background in real time.
 
-My Magic Camera is a real-time computer vision experiment that turns a simple camera into an invisibility system.
+[![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-f7df1e?logo=javascript&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
+[![HTML5 Canvas](https://img.shields.io/badge/HTML5-Canvas%202D-e34f26?logo=html5&logoColor=white)](https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API)
+[![PWA Ready](https://img.shields.io/badge/PWA-Installable-5a0fc8?logo=pwa&logoColor=white)](https://web.dev/progressive-web-apps/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-success.svg)](LICENSE)
 
-The idea is straightforward: capture a background, detect a selected color in the live camera feed, and replace those pixels with the background. The result is an illusion in which an object appears to disappear.
-
-But the interesting part isn't the illusion.
-
-It's the system behind it.
-
-My Magic Camera explores how color-space transformations, pixel classification, mathematical morphology, and image compositing can work together to solve a visual problem without relying on a pre-trained AI model.
-
-**The goal: understand the pixels, build the algorithm, and turn the mathematics into something people can experience.**
-
-[Live Demo](https://my-magic-camera.vercel.app/)
-
----
-
-## The Problem
-
-A camera captures everything in a scene as pixels. It does not inherently understand which pixels belong to a particular object.
-
-To create an invisibility effect, the system needs to identify the object, separate it from the surrounding scene, and reconstruct what should appear behind it.
-
-This creates three fundamental challenges:
-
-- How do we distinguish the selected object from the background?
-- How do we create a stable mask despite imperfect color detection?
-- How do we reconstruct the missing visual information convincingly?
-
-My Magic Camera approaches these problems through classical computer vision.
-
-## The Core Idea
-
-The system captures an empty scene as a reference background.
-
-When a selected-color object enters the camera, the algorithm identifies its pixels and replaces them with the corresponding pixels from the captured background.
-
-The output is:
-
-\[
-O(x,y)=M(x,y)B(x,y)+(1-M(x,y))I(x,y)
-\]
-
-Where:
-
-- \(O\) is the output image.
-- \(B\) is the captured background.
-- \(I\) is the live camera frame.
-- \(M\) is the invisibility mask.
-
-The mask determines which pixels disappear.
-
-The entire effect depends on constructing that mask accurately.
-
----
-
-## How the Computer Vision Pipeline Works
-
-### 1. Camera Input and Background Capture
-
-The application obtains a live camera stream and captures a reference background.
-
-\[
-B(x,y)=I_{t_0}(x,y)
-\]
-
-Here, \(t_0\) represents the moment the background is captured.
-
-The background becomes the reference used to reconstruct the scene behind the selected object.
-
-### 2. RGB to HSV Transformation
-
-RGB represents colors using red, green, and blue intensities.
-
-However, color detection directly in RGB can be sensitive to changes in illumination.
-
-The application converts pixels into HSV:
-
-\[
-RGB\rightarrow HSV
-\]
-
-HSV separates color information into:
-
-- Hue: dominant color.
-- Saturation: color intensity.
-- Value: brightness.
-
-This makes it possible to identify a selected color using a hue tolerance while also checking saturation and brightness.
-
-### 3. Color Segmentation
-
-For every pixel, the algorithm calculates its circular hue distance from the selected color:
-
-\[
-d_H=\min(|H-H_c|,360^\circ-|H-H_c|)
-\]
-
-The pixel is classified as part of the selected object when:
-
-\[
-d_H\leq\tau
-\]
-
-\[
-S\geq0.314
-\]
-
-\[
-V\geq0.314
-\]
-
-The result is a binary mask:
-
-\[
-M_0(x,y)\in\{0,255\}
-\]
-
-This is the first approximation of the object.
-
-### 4. Mathematical Morphology
-
-Raw color segmentation can produce noisy masks.
-
-The application uses a \(3\times3\) neighborhood to perform erosion and dilation.
-
-The implemented sequence is:
-
-\[
-M_3=D(D(E(M_0)))
-\]
-
-Erosion removes small foreground detections.
-
-Dilation restores and expands detected regions.
-
-Together, these operations help create a more continuous mask.
-
-### 5. Mask Feathering
-
-A sharp binary boundary can make the effect look artificial.
-
-The mask is blurred to create a gradual transition between the live image and the reconstructed background.
-
-\[
-M_f=G_\sigma*M_3
-\]
-
-Where \(G_\sigma\) represents a Gaussian-like smoothing filter.
-
-### 6. Background Reconstruction
-
-The final image is generated through alpha compositing:
-
-\[
-O(x,y)=M_f(x,y)B(x,y)+(1-M_f(x,y))I(x,y)
-\]
-
-When the mask is fully active, the captured background replaces the live pixel.
-
-When the mask is inactive, the original camera pixel remains visible.
-
-The result is a real-time invisibility illusion.
-
----
-
-## System Architecture
-
-```text
-                 CAMERA STREAM
-                       |
-                       v
-              BACKGROUND CAPTURE
-                       |
-                       v
-                 LIVE FRAME
-                       |
-                       v
-                RGB -> HSV
-                       |
-                       v
-               COLOR SEGMENTATION
-                       |
-                       v
-                 BINARY MASK
-                       |
-                       v
-             EROSION + DILATION
-                       |
-                       v
-                 MASK BLUR
-                       |
-                       v
-             BACKGROUND REPLACEMENT
-                       |
-                       v
-               FINAL CAMERA OUTPUT
-```
-
-The application uses separate working canvases for image processing, mask generation, and final rendering.
-
-This keeps intermediate image data separate from the output and makes the processing pipeline easier to reason about.
-
----
-
-## Engineering and Performance
-
-The image-processing operations traverse the frame a fixed number of times.
-
-For an image of width \(W\) and height \(H\):
-
-\[
-N=WH
-\]
-
-Color segmentation:
-
-\[
-T_{\text{segmentation}}=O(WH)
-\]
-
-Morphological processing:
-
-\[
-T_{\text{morphology}}=O(WH)
-\]
-
-Overall:
-
-\[
-\boxed{T(W,H)=O(WH)}
-\]
-
-The algorithm has linear time complexity with respect to the number of pixels.
-
-The implementation processes the mask at a configured rate of 20 FPS, independently of the rendering loop.
-
-This distinction matters: rendering a frame and calculating a new mask are separate operations.
-
----
+The project is built with plain HTML, CSS, and vanilla JavaScript. It has no frameworks, external libraries, accounts, tracking, or server-side video processing. All image segmentation runs locally in your browser at 30+ FPS.
 
 ## Features
 
-- Real-time camera input
-- Background capture and reconstruction
-- HSV-based color segmentation
-- Adjustable color tolerance
-- Morphological mask processing
-- Feathered image compositing
-- Camera switching
-- Color sampling
-- Photo capture
-- FPS telemetry
-- Browser-based interactive experience
+- Real-time video processing on mobile, tablet, laptop, and desktop devices
+- Blue, green, red, and purple preset detection modes
+- Custom color sampling by tapping any fabric shade in the live preview
+- 3-pass morphological noise removal (3×3 erosion and dual 3×3 dilation)
+- Adjustable color tolerance and edge feathering for smooth boundary blending
+- 3-second background capture countdown with 30-frame averaging
+- Seamless front and rear camera switching with selfie mirroring
+- In-app photo capture, local image download, and Web Share API support
+- Offline support and PWA installation via Service Worker
+- Real-time FPS telemetry counter
+- 100% on-device processing with zero data uploads
 
----
+## Make it yours
 
-## Technology Stack
+Choose the Lilac, Sunset, or Garden studio palette in the control panel. Your selected look is saved in this browser on this device, so it is ready next time you open the app. The camera effect and cloak color controls work the same in every palette.
 
-| Technology | Purpose |
-|---|---|
-| JavaScript | Image-processing logic |
-| HTML5 Canvas | Pixel manipulation and rendering |
-| Browser Camera APIs | Live camera input |
-| HSV Color Space | Color-based segmentation |
-| Mathematical Morphology | Mask refinement |
-| Alpha Compositing | Background reconstruction |
-| Vercel | Web deployment |
+## How the effect works
 
-The current implementation uses custom JavaScript image-processing functions rather than OpenCV.
+The effect processes every video frame through an optimized client-side pipeline:
 
----
+```mermaid
+flowchart TD
+    A["Camera Stream"] --> B["Off-screen Working Canvas"]
+    B --> C["Convert RGB to HSV"]
+    C --> D{"Match Target Hue & Range?"}
+    D -- "Yes" --> E["Mark Cloak Mask"]
+    D -- "No" --> F["Mark Foreground"]
+    E --> G["3x3 Erosion Noise Removal"]
+    G --> H["3x3 Dilation Gap Closure"]
+    H --> I["3x3 Dilation Boundary Expansion"]
+    I --> J["Edge Feathering"]
+    J --> K["Alpha Composite Background with Live Stream"]
+    K --> L["Render to Viewport Canvas"]
+```
 
-## Limitations
+### Color detection logic
 
-The system detects colors, not object identities.
+Every pixel is converted from RGB to the HSV (Hue, Saturation, Value) color space. Hue is represented as degrees on a 360° circle, allowing seamless wrap-around calculation:
 
-Consequently, objects with similar colors may also disappear.
+$$\text{Hue Distance} = \min\big(|H - H_{\text{target}}|, \; 360^\circ - |H - H_{\text{target}}|\big)$$
 
-The quality of the effect depends on:
+A pixel belongs to the cloak mask when:
+- $\text{Hue Distance} \le \text{tolerance}$ (user-adjustable between 20° and 60°)
+- $\text{Saturation} \ge 0.314$ (filters out whites, grays, and blacks)
+- $\text{Brightness} \ge 0.314$ (filters out deep shadows)
 
-- Background stability
-- Lighting conditions
-- Camera movement
-- Color similarity
-- Mask accuracy
+## Quick start
 
-The algorithm does not understand the semantic meaning of an object. It classifies pixels based on their visual properties.
+Camera access requires a secure context (`localhost` or HTTPS). Run the project locally using any static web server:
 
-These limitations create opportunities for further engineering.
+### Using Python
 
----
+```bash
+python -m http.server 8000 --directory dist
+```
+Open `http://localhost:8000` in your browser.
 
-## What Comes Next?
+### Using Node.js
 
-The next challenge is moving beyond fixed color detection.
+```bash
+npx serve dist
+```
 
-Potential directions include:
+### Using VS Code
 
-- Adaptive color segmentation under changing illumination
-- Background alignment and camera-motion compensation
-- Temporal mask stabilization
-- More advanced object segmentation
-- Comparing classical computer vision with neural-network-based approaches
+1. Open the project folder in Visual Studio Code.
+2. Install the **Live Server** extension.
+3. Right-click `dist/index.html` and select **Open with Live Server**.
 
-The important question is not simply whether an effect works.
+## Deploying to Vercel
 
-It is how reliably it works, why it fails, and what mathematical or engineering changes improve it.
+This is a static HTML app, so it does not need a build step. The included `vercel.json` tells Vercel to serve the `dist` folder. Use the `My-Magic-Camera` folder as the project root. If it is inside a larger Git repository, set Vercel's Root Directory to `My-Magic-Camera`, then redeploy.
 
----
+## Getting the best result
 
-## Project Philosophy
+- **Fabric:** Use a saturated, solid-colored cloth (matte royal blue or chroma green work best). Avoid shiny, reflective, or patterned fabrics.
+- **Lighting:** Use even, diffused front lighting. Avoid harsh shadows or direct sunlight.
+- **Stability:** Keep the device on a steady surface or tripod. The camera must not move after capturing the background.
+- **Clothing:** Do not wear clothes that match the color of your cloak.
+- **Tuning:** 
+  - If unrelated objects or clothing disappear, decrease the **Color range** slider.
+  - If parts of the cloth remain visible, increase the **Color range** slider.
+  - If the edges of the cloak look jagged, increase the **Edge softness** slider.
 
-My Magic Camera began with a simple question:
+## Controls
 
-**Can we make something that feels like magic using only the information contained in an image?**
+| Control | Action |
+| :--- | :--- |
+| **Start camera** | Requests permissions and starts the camera stream |
+| **Capture background** | Initiates 3-second countdown and grabs clean background frames |
+| **Retake background** | Clears the current background and allows recapturing the empty scene |
+| **Color swatches** | Selects blue (220°), green (120°), red (0°), or purple (280°) detection |
+| **Tap to sample** | Eyedropper mode to select any custom fabric shade from the live preview |
+| **Color range** | Adjusts hue acceptance threshold around the selected shade |
+| **Edge softness** | Softens and feathers mask boundaries |
+| **Switch camera** | Toggles between available front and rear cameras |
+| **Fullscreen** | Expands camera view to fill the screen |
+| **Reset** | Restores default blue cloak settings |
 
-The answer is a system built from color transformations, pixel-level decisions, mathematical morphology, and image reconstruction.
+## Project structure
 
-The project is an exploration of how fundamental computer vision concepts can become interactive technology.
+```text
+Magic-Camera/
+├── dist/
+│   ├── index.html            # Application markup and interface
+│   ├── styles.css            # Responsive layout and styling
+│   ├── app.js                # Image processing engine and camera controller
+│   ├── manifest.webmanifest  # Progressive Web App manifest
+│   ├── sw.js                 # Service worker for offline caching
+│   ├── favicon.png           # Application icon
+│   ├── icon.svg              # Vector icon
+│   └── _headers              # Security and caching headers
+├── pictures/
+│   └── home.png              # Application preview screenshot
+├── tests/
+│   └── camera-flow.cjs       # Playwright end-to-end regression test
+├── LICENSE                   # MIT License
+└── README.md                 # Project documentation
+```
 
-The ambition is to keep moving from understanding individual pixels to building systems that understand the world more intelligently.
+## Performance
 
----
+To maintain 30+ FPS across mobile devices and laptops without external libraries:
+- **Internal Resolution Scaling:** Frames are processed on an internal canvas scaled to 320–400px width, while CSS handles display upscaling.
+- **Typed Arrays:** Morphological filters operate on flat `Uint8Array` buffers to prevent garbage collection pauses.
+- **Single-Loop Conversion:** RGB to HSV conversion is computed in a single pass over pixel data.
+
+## Automated testing
+
+With Node.js and Playwright installed:
+
+```bash
+node tests/camera-flow.cjs
+```
+
+The test suite creates a synthetic camera stream and verifies background calibration, countdown behavior, HSV mask creation, photo export, and UI states without needing a physical webcam.
+
+## Privacy
+
+Camera streams and captured images are processed entirely within the local browser memory. Your selected studio palette is stored in this browser on this device. No video, photos, or analytics are transmitted to an external server or third-party service.
 
 ## License
 
-This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+This project is licensed under the [MIT License](LICENSE).
 
+## Author
+
+Original project by [ranaumarbilal31](https://github.com/ranaumarbilal31); this edition keeps the original MIT license and attribution.
