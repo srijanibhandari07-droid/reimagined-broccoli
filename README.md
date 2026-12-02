@@ -156,6 +156,3 @@ Camera streams and captured images are processed entirely within the local brows
 
 This project is licensed under the [MIT License](LICENSE).
 
-## Author
-
-Original project by [ranaumarbilal31](https://github.com/ranaumarbilal31); this edition keeps the original MIT license and attribution.
